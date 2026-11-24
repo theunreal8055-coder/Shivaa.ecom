@@ -11,7 +11,7 @@
    layer, which is exactly how "the update changed nothing" happened — reload
    exactly once so the release pairs up. The sessionStorage flag makes the
    guard fire at most once per tab; it can never loop. */
-const APP_REL = 253;
+const APP_REL = 254;
 /* v166 · ASSET_V — the stamp every asset URL this script builds must carry.
    `.htaccess` serves any `?v=` URL as `immutable` for a YEAR, so a literal
    frozen token (the old `?v=125` on category photos, `?v=122` on the logo
@@ -3762,6 +3762,10 @@ pages.privacy = async (view) => {
         </tbody></table>
         <p>Our OTP-verification (login & KYC) exists to prevent fraud — codes expire in minutes and are stored only as salted hashes.</p></div></details>
 
+    <details class="priv-sec"><summary>2A · Age gate — 18+ only</summary>
+      <div class="ps-body"><p>Shivaa accounts and orders are for customers <b>aged 18 or above</b>. At sign-up we ask for your date of birth and an explicit 18+ confirmation, and verify the age on our server before creating the account. Guest checkout asks for the same 18+ confirmation before an order is placed.</p>
+      <p>Under the DPDPA 2023, a child's data may only be processed with <b>verifiable parental consent</b>. Shivaa does not offer accounts to minors, so we do not collect or process children's personal data. If you are under 18, please ask a parent or guardian to shop with you. If you believe a minor's data has reached us, write to our Grievance Officer and we will erase it promptly.</p></div></details>
+
     <details class="priv-sec"><summary>3 · Consent — layered & withdrawable</summary>
       <div class="ps-body"><p>Where DPDPA requires consent, we ask for it <b>before</b> processing, in clear language, and keep it purpose-limited. Marketing messages are opt-in. You may <b>withdraw consent anytime</b> with the same ease as granting it — via your account, the unsubscribe link, or our Grievance Officer. Withdrawal never affects services that run on other lawful bases (like fulfilling orders or statutory KYC).</p></div></details>
 
@@ -3769,7 +3773,7 @@ pages.privacy = async (view) => {
       <div class="ps-body"><p>We use only what the platform needs: <b>essential cookies/local storage</b> for your cart, login session and preferences; <b>anonymized analytics</b> for aggregate usage. No third-party advertising trackers, no cross-site profiling, no sale of behavioural data — ever.</p></div></details>
 
     <details class="priv-sec"><summary>5 · Security & incident response</summary>
-      <div class="ps-body"><p>Encryption in transit (TLS/HTTPS), hashed credentials, access-controlled servers in India with our hosting provider under contract, and an internal incident-response protocol. In the unlikely event of a data breach affecting you, we will notify affected users and the Data Protection Board as required by law.</p></div></details>
+      <div class="ps-body"><p>Encryption in transit (TLS/HTTPS), hashed credentials, access-controlled servers in India with our hosting provider under contract, and an internal incident-response protocol. If a personal-data breach ever occurs, we will notify the <b>Data Protection Board of India</b> and every affected user <b>without delay</b> — as the DPDPA requires — with what happened, what data was involved, and what we are doing about it.</p></div></details>
 
     <details class="priv-sec"><summary>6 · Retention & erasure</summary>
       <div class="ps-body"><p>Order and KYC records are retained as long as tax and PMLA law requires. Everything else lives only while it serves the purpose you gave it for. When you ask, we erase or anonymize — and tell third-party processors to do the same.</p></div></details>
@@ -7441,6 +7445,7 @@ pages.checkout = async (view) => {
       <div class="sum-row" id="coShipRow"><span>Shipping</span>${freeShip ? '<span class="free">FREE</span>' : `<b id="coShip">${fmt(state.settings.shippingFee)}</b>`}</div>
       <div class="sum-row" id="coCodRow" hidden><span>COD handling fee</span><b id="coCod">+ ₹0</b></div>
       <div class="sum-row total"><span>Total</span><b id="coTotal">${fmt(Math.round(subtotal * (1 - prepaidPct() / 100)) + (freeShip ? 0 : state.settings.shippingFee))}</b></div>
+      <label id="coAgeWrap" style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px"><input type="checkbox" id="coAge" style="accent-color:var(--gold);width:17px;height:17px;margin-top:2px"> <span>I confirm I am <b>18 or older</b>.</span></label>
       <button class="btn btn-gold btn-block btn-lg mt-2" id="placeBtn" onclick="Shivaa.placeOrder()">Place Order ✦</button>
     </div>
   </div>
@@ -8101,6 +8106,11 @@ window.Shivaa.payForOrder = async (orderId, pin) => {
 window.Shivaa.placeOrder = async () => {
   const form = $('#addrForm');
   if (!form.reportValidity()) return;
+  /* v254 \u00b7 DPDP \u2014 guests confirm 18+ at checkout (members passed the gate at signup). */
+  if (!state.user) {
+    const ageEl = $('#coAge');
+    if (ageEl && !ageEl.checked) { toast('Please confirm you are 18 or older to place an order', 'err'); return; }
+  }
   /* v185 — what is visible is what is submitted. Editing an applied code (or
      tapping Place Order while auto-validation is still running) must never send
      the old coupon behind the shopper's back. */
@@ -8127,7 +8137,7 @@ window.Shivaa.placeOrder = async () => {
   try {
     const order = await api('/api/orders', { method: 'POST', body: JSON.stringify({
       items: state.cart.map(c => ({ id: c.id, qty: c.qty, size: c.size, engraving: c.engraving })),
-      address, paymentMethod, coupon: window._co.coupon, usePoints: !!$('#usePts')?.checked,
+      address, paymentMethod, coupon: window._co.coupon, usePoints: !!$('#usePts')?.checked, ageConfirmed: true,
       /* v135 (#20) — this was hardcoded to 20 minutes while the countdown the
          customer watches is driven by the server's lockMinutes (5–60). Set the
          window to 30 and the UI counted down half an hour while every lock over
@@ -10222,6 +10232,10 @@ function openLogin(next = '') {
           </div>
           <div class="fld"><label>Email</label><input id="rgEmail" type="email" autocomplete="email" placeholder="you@example.com" required></div>
           ${pwFieldHTML({ id: 'rgPass', label: 'Create password', meter: true })}
+          <div class="fld"><label>Date of birth</label><input id="rgDob" type="date" autocomplete="bday" required>
+            <small style="color:var(--ink-3);font-size:12px">Shivaa accounts are for customers aged 18 or above.</small></div>
+          <label class="fld" style="flex-direction:row;align-items:flex-start;gap:8px"><input type="checkbox" id="rgAge" style="accent-color:var(--gold);width:17px;height:17px;margin-top:2px"> <span>I am <b>18 or older</b> and a resident of India.</span></label>
+          <label class="fld" style="flex-direction:row;align-items:flex-start;gap:8px"><input type="checkbox" id="rgTerms" style="accent-color:var(--gold);width:17px;height:17px;margin-top:2px"> <span>I agree to the <a href="#/terms" target="_blank" rel="noopener">Terms of Sale</a> and <a href="#/privacy" target="_blank" rel="noopener">Privacy Policy</a>, and consent to Shivaa processing my details to run my account and orders.</span></label>
           <button class="btn btn-primary btn-block" id="regBtn" type="submit" disabled>Create account &middot; 120 royalty points</button>
         </form>
       </div>
@@ -10337,10 +10351,18 @@ function openLogin(next = '') {
   $('#rtUp').onsubmit = async e => {
     e.preventDefault();
     if (!window._regOtp) return toast('Verify your mobile with the code first', 'err');
+    /* v254 \u00b7 DPDP age gate \u2014 client-side check first (server re-validates). */
+    const dobVal = $('#rgDob').value;
+    if (!dobVal) return toast('Enter your date of birth', 'err');
+    const dobDate = new Date(dobVal + 'T00:00:00');
+    const ageNow = (Date.now() - dobDate.getTime()) / (365.25 * 24 * 3600 * 1000);
+    if (ageNow < 18) return toast('Shivaa accounts are for customers aged 18 or above. Please ask a parent or guardian to shop with you.', 'err');
+    if (!$('#rgAge').checked) return toast('Please confirm you are 18 or older', 'err');
+    if (!$('#rgTerms').checked) return toast('Please accept the Terms and Privacy Policy', 'err');
     const btn = $('#regBtn');
     busyBtn(btn, true, 'Creating\u2026');
     try {
-      const r = await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ name: $('#rgName').value.trim(), phone: authPhone($('#rgPhone').value), email: $('#rgEmail').value.trim(), password: $('#rgPass').value, ref: localStorage.getItem('sh_ref') || '' }) });
+      const r = await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ name: $('#rgName').value.trim(), phone: authPhone($('#rgPhone').value), email: $('#rgEmail').value.trim(), password: $('#rgPass').value, dob: dobVal, ageConfirmed: true, termsAccepted: true, ref: localStorage.getItem('sh_ref') || '' }) });
       afterLogin(r, { silent: true });
       toast('Account created \u2014 120 royalty points added \u2726');
     } catch (err) { toast(err.message, 'err'); busyBtn(btn, false); }

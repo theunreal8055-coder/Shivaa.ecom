@@ -5409,7 +5409,7 @@ try {
     $pgPayload = ['pages' => array_map(fn($x) => ['title' => $x['title'], 'slug' => $x['slug'], 'updatedAt' => $x['updatedAt'] ?? ''], $pgList)];
     jout(200, [
       'ok' => true,
-      'rel' => 253,
+      'rel' => 254,
       'me' => $mePayload,
       'settings' => $setPayload,
       'mc' => $mcPayload,
@@ -6037,6 +6037,19 @@ try {
     $otpOk = false;
     foreach (($db['otps'] ?? []) as $o) if ($o['phone'] === $phone && ($o['purpose'] ?? 'login') !== 'reset' && !empty($o['verified']) && empty($o['consumedByLogin']) && $o['exp'] > time() - 3600) $otpOk = true;
     if (!$otpOk) jout(400, ['error' => 'Verify your phone with OTP first']);
+    /* v254 \u00b7 DPDP Act 2023 \u2014 age gate: registration requires date of birth and
+       an explicit 18+ confirmation. Under-18 users cannot create an account
+       (parental consent is required under DPDP; the shop does not process
+       minors' data). The DOB is validated server-side \u2014 a crafted request
+       cannot dodge it. */
+    $dobRaw = trim((string)($b['dob'] ?? ''));
+    if ($dobRaw === '') jout(400, ['error' => 'Date of birth is required \u2014 Shivaa accounts are for customers aged 18 or above.']);
+    $dobTs = strtotime($dobRaw);
+    if ($dobTs === false || $dobTs > time()) jout(400, ['error' => 'Enter a valid date of birth.']);
+    $ageYears = (int)floor((time() - $dobTs) / (365.25 * 24 * 3600));
+    if ($ageYears < 18) jout(400, ['error' => 'Shivaa accounts are for customers aged 18 or above. If you are under 18, please ask a parent or guardian to shop with you.']);
+    if (empty($b['ageConfirmed'])) jout(400, ['error' => 'Please confirm you are 18 or older to create an account.']);
+    if (empty($b['termsAccepted'])) jout(400, ['error' => 'Please accept the Terms of Sale and Privacy Policy to create an account.']);
     /* one account per mobile — the OTP already proves possession */
     foreach ($db['users'] as $uE) if (substr(preg_replace('/\D/', '', (string)($uE['phone'] ?? '')), -10) === $phone) {
       otp_consume_verified($db, $phone);   // v83 — burn the code on use
@@ -6064,9 +6077,13 @@ try {
     }
     $profile = array_filter($profile, fn($v) => $v !== '');
     $ref = strtoupper((string)($b['ref'] ?? ''));
+    /* v254 \u00b7 DPDP consent record \u2014 when the customer consented, to which
+       policy version, and that age was verified. Kept on the user row so a
+       future audit can prove consent was taken before processing. */
+    $consent = ['at' => now_iso(), 'policy' => 'v254', 'ageVerified' => true, 'dob' => date('Y-m-d', $dobTs)];
     $u = ['id' => uid('u'), 'name' => cut500(trim((string)$b['name'])), 'email' => strtolower($email), 'phone' => $phone,
           'passHash' => pw_hash($pass), 'role' => 'customer',
-          'loyaltyPoints' => 120, 'wishlist' => [], 'createdAt' => now_iso(),
+          'loyaltyPoints' => 120, 'wishlist' => [], 'createdAt' => now_iso(), 'consent' => $consent,
           'referralCode' => 'SH' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5)),
           'referredBy' => preg_match('/^SH[A-Z0-9]{5}$/', $ref) ? $ref : null];
     if ($profile) $u['profile'] = $profile;
@@ -7192,6 +7209,9 @@ try {
     rate_block($db, 'order-ip', client_ip(), $guestBuyOk ? 300 : 60, 3600);
     rate_block($db, 'order-u', $u ? $u['id'] : 'guest-ip:' . client_ip(), 40, 3600);
     $b = body_json();
+    /* v254 \u00b7 DPDP \u2014 guest orders also need an explicit 18+ confirmation.
+       Members already passed the age gate at registration. */
+    if (!$u && empty($b['ageConfirmed'])) jout(400, ['error' => 'Please confirm you are 18 or older to place an order.']);
     if (!is_array($b['items'] ?? null) || !count($b['items'])) jout(400, ['error' => 'Cart is empty']);
     if (count($b['items']) > 100) jout(400, ['error' => 'Too many cart items (max 100 per order).']);
     $pm = (string)($b['paymentMethod'] ?? 'Online');
@@ -7572,7 +7592,7 @@ try {
     $appRel = (int)(preg_match('/APP_REL\s*=\s*(\d+)/', (string)@file_get_contents(__DIR__ . '/js/app.js'), $ma) ? $ma[1] : 0);
     jout(200, [
       'ok'    => true,
-      'rel' => 253,
+      'rel' => 254,
       'shell' => $sh,
       'builtAt' => (function_exists('date') ? date('c', (int)(@filemtime(__DIR__ . '/index.html') ?: time())) : ''),
       'forceLatest' => (bool)(($db['settings']['forceLatestVersion'] ?? true) !== false),
