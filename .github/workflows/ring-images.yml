@@ -1,0 +1,137 @@
+name: Ring Images (OpenRouter)
+
+# Bulk photoshoot for demo67 ladies rings: 67 designs x 4 shots = 268 images
+# generated on GitHub's runners via the OpenRouter images API — no per-turn
+# image caps. Requires repo secret OPENROUTER_API_KEY (add it yourself in
+# Settings -> Secrets and variables -> Actions; never commit it).
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Max designs to process (0 = all 67)"
+        required: false
+        default: "0"
+      only:
+        description: "Comma-separated SKUs (e.g. LGS5001,LGS5002) — optional"
+        required: false
+        default: ""
+      shot:
+        description: "Comma shot keys (studio,worn,gift,editorial) — optional, default all"
+        required: false
+        default: ""
+      model:
+        description: "OpenRouter image model id"
+        required: false
+        default: "google/gemini-3-pro-image"
+      workers:
+        description: "Parallel workers"
+        required: false
+        default: "4"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ring-images-openrouter
+  cancel-in-progress: false
+
+jobs:
+  photoshoot:
+    name: Generate 4-shot photoshoot
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install --quiet pillow
+
+      - name: Preflight — key present, designs staged
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OPENROUTER_API_KEY:-}" ]; then
+            echo "::error::Secret OPENROUTER_API_KEY is not set. Add it in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          n=$(ls demo67/media/rings/*.jpg 2>/dev/null | wc -l)
+          echo "design crops: $n"
+          test "$n" -eq 67 || { echo "::error::expected 67 design crops in demo67/media/rings"; exit 1; }
+          test -f demo67/work/designs.json || { echo "::error::demo67/work/designs.json missing"; exit 1; }
+
+      - name: Run photoshoot
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_FALLBACK_MODEL: "black-forest-labs/flux.2-pro"
+        run: |
+          set -euo pipefail
+          python pipeline/03_photoshoot.py \
+            --config demo67/config.json \
+            --model "${{ inputs.model }}" \
+            --workers "${{ inputs.workers }}" \
+            --limit "${{ inputs.limit }}" \
+            --only "${{ inputs.only }}" \
+            --shot "${{ inputs.shot }}"
+
+      - name: QC — verify shots + report cost
+        run: |
+          python - <<'PY'
+          import csv, sys
+          from pathlib import Path
+          media = Path('demo67/media')
+          ledger = Path('demo67/work/ledger_shots.csv')
+          rows = list(csv.DictReader(open(ledger))) if ledger.exists() else []
+          # last row per id wins (ledger appends across re-runs)
+          by_id = {}
+          for r in rows: by_id[r.get('id')] = r
+          rows = list(by_id.values())
+          done = [r for r in rows if r.get('status') == 'done']
+          fails = [r for r in rows if r.get('status') == 'fail']
+          cost = sum(float(r.get('cost') or 0) for r in done)
+          # verify files on disk for everything marked done
+          missing = []
+          for r in done:
+              p = media / r['sku'] / f"shot_{r['shot']}.jpg"
+              if not p.is_file() or p.stat().st_size < 10_000:
+                  missing.append(f"{r['sku']}::{r['shot']}")
+          print(f"done={len(done)} fail={len(fails)} missing_files={len(missing)} est_cost=${cost:.2f}")
+          for f in fails[:20]: print("FAIL:", f)
+          for m in missing[:20]: print("MISSING:", m)
+          if missing:
+              sys.exit(1)
+          PY
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ring-images-${{ github.run_id }}
+          path: |
+            demo67/media
+            demo67/work/ledger_shots.csv
+            demo67/work/costs_shots.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Commit results (ledger + images) for resume
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add demo67
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "chore(demo67): photoshoot run ${{ github.run_id }} (${{ inputs.model }})"
+            git push origin "HEAD:${GITHUB_REF#refs/heads/}"
+          fi

@@ -1,0 +1,90 @@
+{
+  "paths": {
+    "work_dir": "demo67/work",
+    "out_dir": "demo67/media",
+    "raw_pdfs": "demo67/raw",
+    "supplier_sheets": "demo67/suppliers"
+  },
+  "ingest": {
+    "dpi_crop": 200,
+    "min_crop_px": 300,
+    "skip_cover": false,
+    "sheet_to_design": "one_page_one_design"
+  },
+  "normalize": {
+    "categories": {
+      "rings": ["ring", "rings", "ring designs"]
+    },
+    "metal_purities": {
+      "Gold": ["24K", "22K", "18K", "14K"],
+      "Silver": ["925", "999"]
+    },
+    "default_mc_pct_gold": 12,
+    "default_mc_pct_silver": 15,
+    "strict": true
+  },
+  "photoshoot": {
+    "provider": "openrouter",
+    "note": "67 LADIES rings from Hitesh bhai PDF. Generated via OpenRouter images API on GitHub Actions (OPENROUTER_API_KEY secret). img2img with the supplier design crop as reference. shot_{key}.jpg -> demo67/media/{SKU}/.",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "model_image": "google/gemini-3-pro-image",
+    "model_fallback": "black-forest-labs/flux.2-pro",
+    "size": "1024x1024",
+    "shots": [
+      {
+        "key": "studio",
+        "name": "Studio Macro",
+        "prompt": "Luxury jewellery e-commerce studio macro photograph of THE EXACT ladies gold ring from the reference image, identical design, metalwork and stones, perfectly centred on seamless ivory silk backdrop, soft diffused key light, gentle gold specular highlights, razor-sharp detail, feminine and delicate, f/8, 8k. The weighing scale, digital display and workshop background in the reference photo must NOT appear. Keep the stones exactly as in the reference. No engraving, text or numbers anywhere in the image. Plain unbranded jewellery box: no logos, no brand names, no letters or monograms."
+      },
+      {
+        "key": "worn",
+        "name": "On Hand",
+        "prompt": "The EXACT ladies gold ring from the reference image being worn on an elegant woman's hand, identical design, metalwork and stones, graceful feminine hand with neat natural manicure, soft warm window light, blurred luxurious Indian ethnic wear such as a saree or lehenga in background, editorial jewellery photography, 50mm, shallow depth of field. The weighing scale, digital display and workshop background in the reference photo must NOT appear. Keep the stones exactly as in the reference. No engraving, text or numbers anywhere in the image. Plain unbranded jewellery box: no logos, no brand names, no letters or monograms."
+      },
+      {
+        "key": "gift",
+        "name": "Gift Moment",
+        "prompt": "The EXACT ladies gold ring from the reference image, identical design, metalwork and stones, resting in an open premium jewellery box on silk with soft rose petals and warm candle bokeh, festive luxury gifting e-commerce photography, rich but tasteful, feminine styling, 8k. The weighing scale, digital display and workshop background in the reference photo must NOT appear. Keep the stones exactly as in the reference. No engraving, text or numbers anywhere in the image. Plain unbranded jewellery box: no logos, no brand names, no letters or monograms."
+      },
+      {
+        "key": "editorial",
+        "name": "Editorial Dark",
+        "prompt": "Dramatic editorial jewellery photograph of THE EXACT ladies gold ring from the reference image, identical design, metalwork and stones, on dark charcoal velvet, single rim light sculpting the gold, deep shadows, high-contrast luxury womens campaign style, hyper-detailed, feminine elegance. The weighing scale, digital display and workshop background in the reference photo must NOT appear. Keep the stones exactly as in the reference. No engraving, text or numbers anywhere in the image. Plain unbranded jewellery box: no logos, no brand names, no letters or monograms."
+      }
+    ],
+    "img2img_strength": 0.55,
+    "workers": 4,
+    "retries": 3,
+    "per_min": 30,
+    "cost_per_shot": 0.134
+  },
+  "video": {
+    "mode": "kenburns",
+    "kenburns": {
+      "duration_s": 10,
+      "fps": 30,
+      "size": "720x720",
+      "crf": 27,
+      "moves": ["zoom-in", "pan-left", "zoom-out", "pan-right"],
+      "crossfade_s": 0.7,
+      "watermark": "SHIVAA.IN",
+      "watermark_color": "0x0E5C3A"
+    }
+  },
+  "metadata": {
+    "provider": "template",
+    "brand": "Shivaa Jewellers — Sadar Bazaar, Jayal, Nagaur, Rajasthan. BIS hallmarked, hand-finished by our karigars.",
+    "spec_lock": ["weightG", "purity", "metal", "stoneValue", "stoneDesc", "mcValue"],
+    "tags_per_design": 6,
+    "language": "en"
+  },
+  "upload": {
+    "base_url": "https://shivaa.in",
+    "admin_email": "",
+    "dry_run": true,
+    "media_route": "/api/media",
+    "products_route": "/api/products",
+    "categories_route": "/api/catalogs",
+    "batch_pause_s": 0.6
+  }
+}
